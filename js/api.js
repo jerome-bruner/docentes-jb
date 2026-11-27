@@ -99,5 +99,44 @@ const API = {
     return this.llamar('cambiarUsuario', { sesion: this.sesion(), usuario });
   },
   marcarInstalada()                  { return this.llamar('marcarInstalada', { sesion: this.sesion() }); },
+  avisoVisto(aviso)                  { return this.llamar('avisoVisto', { sesion: this.sesion(), aviso }); },
+  impresiones()                      { return this.llamar('impresiones', { sesion: this.sesion() }); },
+  mandarAImprimir(datos, archivo)    {
+    return this.llamar('mandarAImprimir', { sesion: this.sesion(), datos, archivo });
+  },
   salir()                            { return this.llamar('salir', { sesion: this.sesion() }); }
 };
+
+/**
+ * Lee el archivo que escogió el maestro y lo deja en {nombre, mime, base64}.
+ *
+ * Se manda en base64 dentro del mismo JSON y no como multipart: Apps Script no
+ * recibe multipart en un doPost de aplicación web, y partirlo en dos viajes
+ * dejaría renglones sin archivo cuando el segundo falle.
+ *
+ * El base64 crece un tercio sobre el tamaño real, así que 12 MB de archivo son
+ * unos 16 MB de texto. Por eso el tope se revisa aquí antes de empezar a subir:
+ * esperar dos minutos para que el servidor diga que no cabe es peor que decirlo
+ * de inmediato.
+ */
+const MAX_MB_ARCHIVO = 12;
+
+function leerArchivoComoBase64(input) {
+  return new Promise((listo, falla) => {
+    const f = input && input.files && input.files[0];
+    if (!f) { listo(null); return; }
+    if (f.size > MAX_MB_ARCHIVO * 1024 * 1024) {
+      falla(new Error('El archivo pesa más de ' + MAX_MB_ARCHIVO + ' MB. ' +
+        'Mándalo en PDF o pártelo en dos.'));
+      return;
+    }
+    const lector = new FileReader();
+    lector.onload = () => {
+      const t = String(lector.result || '');
+      listo({ nombre: f.name, mime: f.type || 'application/octet-stream',
+              base64: t.slice(t.indexOf(',') + 1) });
+    };
+    lector.onerror = () => falla(new Error('No se pudo leer el archivo.'));
+    lector.readAsDataURL(f);
+  });
+}

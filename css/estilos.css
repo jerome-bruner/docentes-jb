@@ -223,3 +223,126 @@ p.s{font-size:13.5px;color:var(--gris);margin:0 0 15px}
    cada acceso; aquí no hay ningún color de nivel escrito a mano. */
 .rotulo.niv{ display:flex; align-items:center; gap:7px; }
 .rotulo.niv .pt{ width:9px; height:9px; border-radius:50%; display:inline-block; }
+
+/* ---------- avisos de dirección (1.3.0) ----------
+   Van arriba de todo, antes de la tarjeta del profesor: un aviso que
+   hay que bajar a buscar no es un aviso.
+
+   El urgente NO es solo rojo: trae etiqueta, borde más fuerte y fondo
+   distinto. Si lo único que lo distinguiera fuera el color, un maestro
+   que no distingue bien los rojos vería dos avisos iguales.
+
+   OJO con .pie: más arriba hay un .pie para el texto chico del fondo
+   de la pantalla. El de aquí es .dir .pie, que manda por ser más
+   específico. No se renombró ninguno de los dos a propósito: los dos
+   son el pie de lo suyo. */
+.dir{
+  background:#fffaf5; border:1px solid #e8ded0; border-left:4px solid #c97a2b;
+  border-radius:12px; margin:0 0 13px;
+}
+.dir.urg{ border-left-color:#990000; background:#fdf1f1; border-color:#f0d6d6; }
+.dir .ct{ padding:13px 15px; }
+.dir .et{
+  display:inline-block; font-size:10.5px; font-weight:800; letter-spacing:.09em;
+  background:#f0e3d3; color:#8a5a20; padding:3px 8px; border-radius:5px; margin-bottom:7px;
+}
+.dir.urg .et{ background:#990000; color:#fff; }
+.dir .ct b{ display:block; font-size:15px; line-height:1.3; margin-bottom:3px; color:#2d2823; }
+.dir .ct p{ margin:0; font-size:13.5px; line-height:1.45; color:#3d3833; }
+.dir .ct .cuando{
+  display:block; font-size:11.5px; color:#6b655c; margin-top:7px;
+}
+.dir .pie{
+  display:flex; gap:8px; padding:0 15px 13px; flex-wrap:wrap;
+  text-align:left; font-size:inherit; color:inherit; line-height:inherit;
+  align-items:center;
+}
+.dir .pie button{
+  flex:1 1 auto; min-height:38px; padding:0 14px; border:0; border-radius:9px;
+  background:var(--rojo); color:#fff; font-family:inherit; font-size:13.5px;
+  font-weight:700; cursor:pointer;
+}
+.dir .pie button:active{ background:var(--rojo-oscuro); }
+.dir .pie button[disabled]{ opacity:.55; cursor:default; }
+.dir .pie button.sec{ background:#fff; border:1.5px solid #c9c2b8; color:#444; }
+.dir .pie .avvi{
+  flex:1 1 auto; min-height:38px; display:flex; align-items:center; justify-content:center;
+  font-size:13px; font-weight:700; color:#1e7a46;
+  background:#e8f5ec; border-radius:9px; padding:0 12px;
+}
+.dir .pie .avmal{
+  flex:1 1 100%; font-size:12.5px; color:var(--rojo-aviso); line-height:1.4;
+}
+
+/* ---------- mandar a imprimir (1.4.0) ----------
+   OJO con .imCampo>label: las casillas de los grupos TAMBIÉN son <label>, y una
+   regla sin el > las aplastaba a display:block, dejando la palomita, el nombre y
+   el número cada uno en su renglón. */
+.imCampo{ margin-bottom:13px; }
+.imCampo>label{
+  display:block; font-size:12.5px; font-weight:700; color:#5c5c5c; margin-bottom:5px;
+}
+.imCampo input[type=text], .imCampo input[type=number], .imCampo input[type=date],
+.imCampo input[type=file], .imCampo select, .imCampo textarea{
+  width:100%; box-sizing:border-box; font-family:inherit; font-size:15px; color:#1a1a1a;
+  border:1.5px solid #d4cec4; border-radius:10px; padding:11px 12px; background:#fff;
+}
+.imCampo textarea{ min-height:76px; resize:vertical; line-height:1.45; }
+.imCampo input:focus, .imCampo select:focus, .imCampo textarea:focus{
+  outline:none; border-color:var(--rojo); box-shadow:0 0 0 3px rgba(153,0,0,.1);
+}
+.imPista{ font-size:12px; color:#6b655c; margin:6px 0 0; line-height:1.4; }
+
+.imSiNo{ display:flex; gap:8px; }
+.imSiNo button{
+  flex:1; border:1.5px solid #d4cec4; background:#fff; border-radius:10px;
+  padding:11px 6px; font-family:inherit; font-size:14px; cursor:pointer; color:#555;
+}
+.imSiNo button.on{
+  background:var(--rojo); border-color:var(--rojo); color:#fff; font-weight:700;
+}
+
+.imGr{ border:1.5px solid #d4cec4; border-radius:10px; overflow:hidden; background:#fff; }
+.imG{
+  display:flex; align-items:center; gap:10px; padding:11px 13px; cursor:pointer;
+  border-bottom:1px solid #efeae2; font-size:15px;
+}
+.imG:last-child{ border-bottom:0; }
+.imG.on{ background:#f8f3ef; }
+.imG input{ width:19px; height:19px; accent-color:var(--rojo); flex:0 0 auto; cursor:pointer; }
+.imG .nm{ flex:1; display:flex; flex-direction:column; min-width:0; }
+.imG .nm b{ font-size:14.5px; }
+.imG .nm i{ font-style:normal; font-size:12.5px; color:#6b655c; margin-top:1px; }
+.imG .cu{
+  margin-left:auto; font-size:13px; color:#6b655c; white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+
+.imHojas{
+  background:#f4efe7; border-radius:10px; padding:11px 14px; font-size:13.5px;
+  color:#4a443d; margin-bottom:13px;
+}
+.imHojas b{ color:var(--rojo); font-size:16px; }
+.imHojas span{ display:block; font-size:12px; color:#6b655c; margin-top:3px; }
+
+.imEnv{
+  border:1px solid #e2ddd5; border-radius:12px; padding:13px 15px; margin-bottom:11px;
+  background:#fff;
+}
+.imEnv .arr{
+  display:flex; align-items:baseline; gap:9px; margin-bottom:3px; flex-wrap:wrap;
+}
+.imEnv b.nm{ font-size:14.5px; flex:1; min-width:140px; }
+.imEnv .meta{ font-size:12.5px; color:#6b655c; line-height:1.45; }
+.imEnv .et{
+  display:inline-block; font-size:11px; font-weight:800; letter-spacing:.04em;
+  border-radius:6px; padding:3px 9px; white-space:nowrap;
+}
+.imEnv .et.rev{ background:#fdf3dc; color:#5c4300; }
+.imEnv .et.ok{ background:#e8f5ec; color:#14532a; }
+.imEnv .et.dev{ background:#f6e7e7; color:#8c1c1c; }
+.imEnv .obs{
+  background:#f9eaea; border-left:4px solid #8c1c1c; border-radius:0 8px 8px 0;
+  padding:9px 12px; margin-top:9px; font-size:13.5px; color:#6e1616;
+}
+.imEnv .obs b{ display:block; margin-bottom:2px; }

@@ -12,6 +12,10 @@
 const App = {
 
   docente: null,
+  imp: null,          // { grupos, tipos, envios } de la pantalla de imprimir
+  imEscogidos: {},    // clave de grupo -> true
+  imDestino: 'GRUPOS',
+  imDoble: true,
   correoEnTramite: '',
   codigoEnTramite: '',
   usuarioSugerido: '',
@@ -537,6 +541,7 @@ const App = {
     if (!varios && lista.length) accesos = '<p class="rotulo">Mis herramientas</p>' + accesos;
 
     this.pintar(
+      this.avisosDeDireccion() +
       '<div class="perfil">' +
         // La foto va DENTRO de la portada: se posiciona contra ella, no
         // contra la tarjeta entera, o se sale por abajo.
@@ -549,6 +554,13 @@ const App = {
       '</div>' +
       (d.aviso ? this.aviso(d.aviso, 'a') : '') +
       accesos +
+      '<p class="rotulo">Para secretarías</p>' +
+      '<button class="acceso" id="b-imprimir">' +
+        '<span class="ic" style="background:#4a525e1a;color:#44525e">\u2399</span>' +
+        '<span class="tx"><b>Mandar a imprimir</b>' +
+        '<span>Lo manda a revisi\u00f3n y luego a la cola</span></span>' +
+        '<span class="fl">\u203a</span>' +
+      '</button>' +
       (lista.length
         ? this.aviso('Al abrir tu portal, Google te va a pedir tu cuenta del colegio la primera vez. ' +
                      'Después ya no.', 'a')
@@ -557,8 +569,14 @@ const App = {
         nivel: this.etiquetaDeNivel(d),
         botones: '<button class="icono" id="b-datos" title="Mis datos">👤</button>',
         despues: () => {
+          this.conectarAvisos();
           document.getElementById('b-datos').onclick = () => this.verMisDatos();
-          document.querySelectorAll('.acceso').forEach((b) => {
+          document.getElementById('b-imprimir').onclick = () => this.verImprimir();
+          /* OJO: solo los que TIENEN data-url. El botón de «Mandar a imprimir»
+             usa la misma clase para verse igual, pero no navega a ningún lado;
+             sin este filtro, este forEach le pisaba su onclick y lo mandaba a
+             una dirección llamada "undefined", sin un solo error en la consola. */
+          document.querySelectorAll('.acceso[data-url]').forEach((b) => {
             // En la MISMA ventana, no en una pestaña nueva. Lo que pase
             // después lo decide el teléfono: desde la app instalada,
             // Android abre la liga adentro con una flecha para regresar
@@ -568,6 +586,346 @@ const App = {
           });
         }}
     );
+  },
+
+  // ---------- avisos de dirección ----------
+
+  /**
+   * Los avisos van ARRIBA DE TODO, antes de la tarjeta del profesor.
+   * Un aviso que hay que bajar a buscar no es un aviso.
+   *
+   * Vienen dentro de la ficha, en el mismo viaje: no hay una segunda
+   * llamada al abrir la app. Si no hay recado, esto devuelve "" y la
+   * pantalla queda exactamente como antes.
+   */
+  avisosDeDireccion() {
+    const lista = (this.docente || {}).avisos || [];
+    if (!lista.length) return '';
+
+    return lista.map((a) => {
+      const urg = a.urgente ? ' urg' : '';
+      let pie = '';
+      if (a.liga) {
+        pie += '<button class="avliga" data-url="' + this.escapar(a.liga) + '">' +
+               this.escapar(a.ligaTexto || 'Abrir') + '</button>';
+      }
+      if (a.pideVisto) {
+        // Ya marcado se queda como texto, no como botón apagado: un
+        // botón que no hace nada invita a picarle otra vez.
+        pie += a.yaLoVi
+          ? '<span class="avvi">✓ Ya lo viste</span>'
+          : '<button class="sec avvisto" data-aviso="' + this.escapar(a.id) + '">' +
+            'Ya lo vi</button>';
+      }
+      return '<div class="dir' + urg + '" data-aviso="' + this.escapar(a.id) + '">' +
+          '<div class="ct">' +
+            '<span class="et">' + (a.urgente ? 'URGENTE' : 'AVISO DE DIRECCIÓN') + '</span>' +
+            '<b>' + this.escapar(a.titulo || '') + '</b>' +
+            '<p>' + this.escapar(a.texto || '') + '</p>' +
+            (a.cuando ? '<span class="cuando">' + this.escapar(a.cuando) + '</span>' : '') +
+          '</div>' +
+          (pie ? '<div class="pie">' + pie + '</div>' : '') +
+        '</div>';
+    }).join('');
+  },
+
+  conectarAvisos() {
+    document.querySelectorAll('.avliga').forEach((b) => {
+      b.onclick = () => { window.location.href = b.dataset.url; };
+    });
+    document.querySelectorAll('.avvisto').forEach((b) => {
+      b.onclick = () => this.marcarAvisoVisto(b.dataset.aviso, b);
+    });
+  },
+
+  /**
+   * «Ya lo vi». Se marca de inmediato en la pantalla y se manda al
+   * servidor atrás. Si el servidor falla, se deja el botón otra vez:
+   * mentirle a dirección sobre quién leyó un aviso urgente sería peor
+   * que no tener acuse.
+   */
+  async marcarAvisoVisto(id, boton) {
+    if (!id || !boton) return;
+    boton.disabled = true;
+    const antes = boton.textContent;
+    boton.textContent = 'Guardando...';
+
+    const r = await API.avisoVisto(id);
+
+    if (r && r.ok) {
+      const lista = (this.docente || {}).avisos || [];
+      lista.forEach((a) => { if (a.id === id) a.yaLoVi = true; });
+      const marca = document.createElement('span');
+      marca.className = 'avvi';
+      marca.textContent = '✓ Ya lo viste';
+      boton.replaceWith(marca);
+      return;
+    }
+
+    boton.disabled = false;
+    boton.textContent = antes;
+    const pie = boton.parentNode;
+    if (pie) {
+      let mal = pie.querySelector('.avmal');
+      if (!mal) {
+        mal = document.createElement('span');
+        mal.className = 'avmal';
+        pie.appendChild(mal);
+      }
+      mal.textContent = (r && r.error) || 'No se pudo guardar. Inténtalo otra vez.';
+    }
+  },
+
+  // ---------- mandar a imprimir ----------
+
+  async verImprimir() {
+    this.pintarCargando();
+    const r = await API.impresiones();
+    if (!r.ok) {
+      if (r.codigo === 'SIN_SESION') { API.guardarSesion(''); this.verEntrar(); return; }
+      this.pintar('<div class="aviso r">' + this.escapar(r.error) + '</div>' +
+        '<button class="btn gris" id="v-atras">Regresar</button>',
+        { titulo: 'Mandar a imprimir',
+          despues: () => { document.getElementById('v-atras').onclick = () => this.verInicio(); } });
+      return;
+    }
+    this.imp = r;
+    this.imEscogidos = {};
+    /* Si no tiene grupos —una cuenta de dirección, o un maestro sin asignación—,
+       el único camino posible es «para mí». Ofrecerle el otro sería enseñarle una
+       lista vacía y un botón que no puede usar. */
+    this.imDestino = (r.grupos && r.grupos.length) ? 'GRUPOS' : 'MIO';
+    this.imDoble = true;
+    this.pintarFormaImprimir();
+  },
+
+  pintarFormaImprimir(mensaje) {
+    const d = this.imp || { grupos: [], tipos: [], envios: [] };
+    const hayGrupos = !!(d.grupos && d.grupos.length);
+
+    const tipos = (d.tipos || []).map((t) =>
+      '<option' + (t === 'Material de clase' ? ' selected' : '') + '>' +
+      this.escapar(t) + '</option>').join('');
+
+    const caras =
+      '<div class="imCampo"><label>C\u00f3mo se imprime</label><div class="imSiNo">' +
+        '<button type="button" class="' + (this.imDoble ? 'on' : '') + '" ' +
+          'id="im-doble">Doble cara</button>' +
+        '<button type="button" class="' + (this.imDoble ? '' : 'on') + '" ' +
+          'id="im-una">Una cara</button>' +
+      '</div><p class="imPista">Doble cara gasta la mitad del papel, y as\u00ed se cuenta.' +
+      '</p></div>';
+
+    let bloque = '';
+    if (this.imDestino === 'GRUPOS') {
+      bloque =
+        '<div class="imCampo"><label>Mis grupos</label><div class="imGr">' +
+        d.grupos.map((g) =>
+          '<label class="imG' + (this.imEscogidos[g.clave] ? ' on' : '') + '">' +
+            '<input type="checkbox" class="im-g" value="' + this.escapar(g.clave) + '"' +
+            (this.imEscogidos[g.clave] ? ' checked' : '') + '>' +
+            '<span class="nm"><b>' + this.escapar(g.grupo) + '</b>' +
+            '<i>' + this.escapar(g.materia) + '</i></span>' +
+            '<span class="cu">' + g.alumnos + ' alumnos</span>' +
+          '</label>').join('') +
+        '</div></div>' + caras +
+        '<div id="im-cuenta"></div>';
+    } else {
+      bloque =
+        '<div class="imCampo"><label for="im-copias">Cu\u00e1ntas copias</label>' +
+          '<input type="number" id="im-copias" value="3" min="1" max="500"></div>' +
+        '<div class="imCampo"><label for="im-just">Para qu\u00e9 lo necesita</label>' +
+          '<textarea id="im-just" maxlength="300" ' +
+          'placeholder="Para la junta de academia del jueves."></textarea></div>' +
+        caras + '<div id="im-cuenta"></div>';
+    }
+
+    this.pintar(
+      (mensaje || '') +
+      '<div class="imCampo"><label for="im-arch">El archivo</label>' +
+        '<input type="file" id="im-arch" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">' +
+        '<p class="imPista">En PDF se cuentan las hojas solas. En Word o foto ' +
+        'las cuenta secretar\u00edas.</p></div>' +
+
+      (hayGrupos
+        ? ('<div class="imCampo"><label>\u00bfPara qui\u00e9n es?</label><div class="imSiNo">' +
+           '<button type="button" class="' + (this.imDestino === 'GRUPOS' ? 'on' : '') + '" ' +
+             'id="im-dg">Para mis grupos</button>' +
+           '<button type="button" class="' + (this.imDestino === 'MIO' ? 'on' : '') + '" ' +
+             'id="im-dm">Para m\u00ed</button>' +
+           '</div></div>')
+        : '') +
+
+      bloque +
+
+      '<div class="imCampo"><label for="im-tipo">Qu\u00e9 es</label>' +
+        '<select id="im-tipo">' + tipos + '</select></div>' +
+      '<div class="imCampo"><label for="im-fecha">Para cu\u00e1ndo</label>' +
+        '<input type="date" id="im-fecha"></div>' +
+      '<div class="imCampo"><label for="im-ind">Indicaciones ' +
+        '<span style="font-weight:400">(opcional)</span></label>' +
+        '<textarea id="im-ind" maxlength="200" ' +
+        'placeholder="Engrapado por juego, por favor."></textarea></div>' +
+
+      '<div class="aviso a">Se manda a direcci\u00f3n para visto bueno. En cuanto lo ' +
+      'apruebe pasa con secretar\u00edas, y aqu\u00ed mismo puede ver c\u00f3mo va.</div>' +
+      '<div id="im-error"></div>' +
+      '<button class="btn" id="im-enviar">Mandar a revisi\u00f3n</button>' +
+      '<button class="btn sec" id="im-envios">Ver mis env\u00edos' +
+        ((d.envios && d.envios.length) ? (' (' + d.envios.length + ')') : '') + '</button>' +
+      '<button class="btn gris" id="im-atras">Regresar</button>',
+
+      { titulo: 'Mandar a imprimir',
+        botones: '<button class="icono" id="b-casa" title="Inicio">\u2302</button>',
+        despues: () => this.conectarFormaImprimir() });
+  },
+
+  conectarFormaImprimir() {
+    const ir = (id, fn) => { const e = document.getElementById(id); if (e) e.onclick = fn; };
+    ir('b-casa', () => this.verInicio());
+    ir('im-atras', () => this.verInicio());
+    ir('im-envios', () => this.verMisEnvios());
+    ir('im-enviar', () => this.mandarAImprimir());
+    ir('im-dg', () => { this.imDestino = 'GRUPOS'; this.pintarFormaImprimir(); });
+    ir('im-dm', () => { this.imDestino = 'MIO'; this.pintarFormaImprimir(); });
+    ir('im-doble', () => { this.imDoble = true; this.pintarFormaImprimir(); });
+    ir('im-una', () => { this.imDoble = false; this.pintarFormaImprimir(); });
+
+    document.querySelectorAll('.im-g').forEach((c) => {
+      c.onchange = () => {
+        if (c.checked) this.imEscogidos[c.value] = true;
+        else delete this.imEscogidos[c.value];
+        c.closest('.imG').classList.toggle('on', c.checked);
+        this.contarImprimir();
+      };
+    });
+    const cop = document.getElementById('im-copias');
+    if (cop) cop.oninput = () => this.contarImprimir();
+
+    this.contarImprimir();
+  },
+
+  /**
+   * La cuenta que ve el maestro antes de mandar. Es informativa: las copias de
+   * verdad las vuelve a sumar el servidor contra el catálogo, porque un número
+   * que viene del navegador se puede cambiar y de ese número sale su conteo de papel.
+   */
+  contarImprimir() {
+    const caja = document.getElementById('im-cuenta');
+    if (!caja || !this.imp) return;
+
+    let copias = 0, cuales = [];
+    if (this.imDestino === 'GRUPOS') {
+      (this.imp.grupos || []).forEach((g) => {
+        if (this.imEscogidos[g.clave]) { copias += g.alumnos; cuales.push(g.grupo); }
+      });
+      if (!copias) {
+        caja.innerHTML = '<div class="aviso a">Escoja al menos un grupo.</div>';
+        return;
+      }
+    } else {
+      const e = document.getElementById('im-copias');
+      copias = parseInt(e ? e.value : '0', 10) || 0;
+      if (!copias) { caja.innerHTML = ''; return; }
+    }
+
+    caja.innerHTML = '<div class="imHojas">Son <b>' + copias + '</b> copias' +
+      (cuales.length ? (' para ' + this.escapar(cuales.join(' y '))) : '') +
+      '.<span>Las hojas salen de las p\u00e1ginas del archivo' +
+      (this.imDoble ? ', a doble cara' : '') + '.</span></div>';
+  },
+
+  async mandarAImprimir() {
+    const btn = document.getElementById('im-enviar');
+    const caja = document.getElementById('im-error');
+    caja.innerHTML = '';
+
+    const entrada = document.getElementById('im-arch');
+    if (!entrada || !entrada.files || !entrada.files.length) {
+      caja.innerHTML = this.aviso('Escoja el archivo que quiere imprimir.', 'r');
+      return;
+    }
+
+    const datos = {
+      documento: entrada.files[0].name,
+      tipo: document.getElementById('im-tipo').value,
+      paraCuando: this.fechaBonita(document.getElementById('im-fecha').value),
+      dobleCara: this.imDoble,
+      destino: this.imDestino,
+      grupos: Object.keys(this.imEscogidos),
+      indicaciones: (document.getElementById('im-ind').value || '').trim()
+    };
+    if (this.imDestino === 'MIO') {
+      datos.copias = document.getElementById('im-copias').value;
+      datos.justificacion = (document.getElementById('im-just').value || '').trim();
+    }
+
+    this.ocupado(btn, true, 'Subiendo\u2026');
+    let archivo;
+    try {
+      archivo = await leerArchivoComoBase64(entrada);
+    } catch (err) {
+      this.ocupado(btn, false);
+      caja.innerHTML = this.aviso(err.message, 'r');
+      return;
+    }
+
+    const r = await API.mandarAImprimir(datos, archivo);
+    this.ocupado(btn, false);
+
+    if (!r.ok) {
+      if (r.codigo === 'SIN_SESION') { API.guardarSesion(''); this.verEntrar(); return; }
+      caja.innerHTML = this.aviso(r.error, 'r');
+      return;
+    }
+
+    this.imp.envios = r.envios || [];
+    this.imEscogidos = {};
+    this.verMisEnvios(this.aviso('Listo. Se mand\u00f3 a revisi\u00f3n: ' + r.copias +
+      ' copias' + (r.hojas ? (' y ' + r.hojas + ' hojas') : '') + '.', 'v'));
+  },
+
+  /** aaaa-mm-dd del campo de fecha a dd/mm/aaaa, que es como se guarda. */
+  fechaBonita(valor) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(valor || '').trim());
+    return m ? (m[3] + '/' + m[2] + '/' + m[1]) : '';
+  },
+
+  verMisEnvios(mensaje) {
+    const envios = (this.imp && this.imp.envios) || [];
+    const et = { EN_REVISION: ['rev', 'En revisi\u00f3n'], APROBADO: ['ok', 'En la cola'],
+                 DEVUELTO: ['dev', 'Devuelto'] };
+
+    const lista = envios.length
+      ? envios.map((x) => {
+          const e = et[x.estado] || ['rev', x.estado];
+          const partes = [x.copias + ' copias'];
+          if (x.hojas) partes.push(x.hojas + ' hojas' + (x.doble ? ' a doble cara' : ''));
+          else partes.push('hojas por contar');
+          if (x.paraCuando) partes.push('para el ' + x.paraCuando);
+          return '<div class="imEnv"><div class="arr">' +
+            '<b class="nm">' + this.escapar(x.documento) + '</b>' +
+            '<span class="et ' + e[0] + '">' + e[1] + '</span></div>' +
+            '<div class="meta">' + this.escapar(partes.join(' \u00b7 ')) +
+            (x.grupos ? ('<br>' + this.escapar(x.grupos)) : '') + '</div>' +
+            (x.estado === 'DEVUELTO' && x.observacion
+              ? ('<div class="obs"><b>Direcci\u00f3n le escribi\u00f3:</b>' +
+                 this.escapar(x.observacion) + '</div>')
+              : '') +
+            '</div>';
+        }).join('')
+      : '<div class="aviso a">Todav\u00eda no ha mandado nada a imprimir.</div>';
+
+    this.pintar(
+      (mensaje || '') +
+      '<p class="rotulo">Lo que he mandado</p>' + lista +
+      '<button class="btn" id="im-otro">Mandar otro archivo</button>' +
+      '<button class="btn gris" id="im-casa">Regresar al inicio</button>',
+      { titulo: 'Mis env\u00edos',
+        despues: () => {
+          document.getElementById('im-otro').onclick = () => this.verImprimir();
+          document.getElementById('im-casa').onclick = () => this.verInicio();
+        } });
   },
 
   /** Si la foto de Drive no carga, se cambia por las iniciales. */
