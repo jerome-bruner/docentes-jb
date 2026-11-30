@@ -122,8 +122,20 @@ const API = {
 const MAX_MB_ARCHIVO = 12;
 
 function leerArchivoComoBase64(input) {
+  return leerArchivoDeFile(input && input.files && input.files[0]);
+}
+
+/**
+ * Lo mismo, pero a partir del archivo YA ESCOGIDO y no del <input>.
+ *
+ * Hace falta porque la forma de imprimir se vuelve a dibujar cada vez que el
+ * maestro cambia «una cara / doble cara» o «para mis grupos / para mí», y al
+ * redibujarla nace un <input type=file> nuevo y VACÍO: el archivo que ya había
+ * escogido desaparecía sin decir nada y el envío se iba sin él. Ahora el
+ * archivo se guarda aparte, en memoria, y esto lo lee de ahí.
+ */
+function leerArchivoDeFile(f) {
   return new Promise((listo, falla) => {
-    const f = input && input.files && input.files[0];
     if (!f) { listo(null); return; }
     if (f.size > MAX_MB_ARCHIVO * 1024 * 1024) {
       falla(new Error('El archivo pesa más de ' + MAX_MB_ARCHIVO + ' MB. ' +

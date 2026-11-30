@@ -554,13 +554,21 @@ const App = {
       '</div>' +
       (d.aviso ? this.aviso(d.aviso, 'a') : '') +
       accesos +
-      '<p class="rotulo">Para secretarías</p>' +
-      '<button class="acceso" id="b-imprimir">' +
-        '<span class="ic" style="background:#4a525e1a;color:#44525e">\u2399</span>' +
-        '<span class="tx"><b>Mandar a imprimir</b>' +
-        '<span>Lo manda a revisi\u00f3n y luego a la cola</span></span>' +
-        '<span class="fl">\u203a</span>' +
-      '</button>' +
+      /* MANDAR A IMPRIMIR SOLO LE SALE A DIRECCIÓN (27/nov/2026).
+         Los maestros lo piden desde su portal, que es donde están sus
+         grupos y donde ya trabajan; tener la misma forma en dos lados
+         era invitar a que la misma hoja se mandara dos veces. Dirección
+         sí lo conserva aquí: entra a la app desde cualquier lado y no
+         siempre con el portal abierto. */
+      (d.esDireccion
+        ? ('<p class="rotulo">Para secretarías</p>' +
+           '<button class="acceso" id="b-imprimir">' +
+             '<span class="ic" style="background:#4a525e1a;color:#44525e">\u2399</span>' +
+             '<span class="tx"><b>Mandar a imprimir</b>' +
+             '<span>Lo manda a revisi\u00f3n y luego a la cola</span></span>' +
+             '<span class="fl">\u203a</span>' +
+           '</button>')
+        : '') +
       (lista.length
         ? this.aviso('Al abrir tu portal, Google te va a pedir tu cuenta del colegio la primera vez. ' +
                      'Después ya no.', 'a')
@@ -571,7 +579,9 @@ const App = {
         despues: () => {
           this.conectarAvisos();
           document.getElementById('b-datos').onclick = () => this.verMisDatos();
-          document.getElementById('b-imprimir').onclick = () => this.verImprimir();
+          /* Puede no existir: solo se pinta para dirección. */
+          const bImp = document.getElementById('b-imprimir');
+          if (bImp) bImp.onclick = () => this.verImprimir();
           /* OJO: solo los que TIENEN data-url. El botón de «Mandar a imprimir»
              usa la misma clase para verse igual, pero no navega a ningún lado;
              sin este filtro, este forEach le pisaba su onclick y lo mandaba a
@@ -691,6 +701,7 @@ const App = {
     }
     this.imp = r;
     this.imEscogidos = {};
+    this.imArchivo = null;
     /* Si no tiene grupos —una cuenta de dirección, o un maestro sin asignación—,
        el único camino posible es «para mí». Ofrecerle el otro sería enseñarle una
        lista vacía y un botón que no puede usar. */
@@ -744,6 +755,14 @@ const App = {
       (mensaje || '') +
       '<div class="imCampo"><label for="im-arch">El archivo</label>' +
         '<input type="file" id="im-arch" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">' +
+        /* El <input> nace vacío cada vez que se redibuja la forma, así que
+           el archivo escogido se enseña aparte, desde la memoria. Sin esto,
+           cambiar «doble cara» borraba la foto delante del maestro. */
+        (this.imArchivo
+          ? ('<p class="imPista" style="color:#1d571d"><b>' +
+             this.escapar(this.imArchivo.name) + '</b> \u00b7 ' +
+             Math.round(this.imArchivo.size / 1024) + ' KB \u00b7 ya escogido</p>')
+          : '') +
         '<p class="imPista">En PDF se cuentan las hojas solas. En Word o foto ' +
         'las cuenta secretar\u00edas.</p></div>' +
 
@@ -799,6 +818,12 @@ const App = {
         this.contarImprimir();
       };
     });
+    const arch = document.getElementById('im-arch');
+    if (arch) arch.onchange = () => {
+      this.imArchivo = (arch.files && arch.files[0]) || null;
+      this.pintarFormaImprimir();
+    };
+
     const cop = document.getElementById('im-copias');
     if (cop) cop.oninput = () => this.contarImprimir();
 
@@ -840,14 +865,13 @@ const App = {
     const caja = document.getElementById('im-error');
     caja.innerHTML = '';
 
-    const entrada = document.getElementById('im-arch');
-    if (!entrada || !entrada.files || !entrada.files.length) {
+    if (!this.imArchivo) {
       caja.innerHTML = this.aviso('Escoja el archivo que quiere imprimir.', 'r');
       return;
     }
 
     const datos = {
-      documento: entrada.files[0].name,
+      documento: this.imArchivo.name,
       tipo: document.getElementById('im-tipo').value,
       paraCuando: this.fechaBonita(document.getElementById('im-fecha').value),
       dobleCara: this.imDoble,
@@ -863,7 +887,7 @@ const App = {
     this.ocupado(btn, true, 'Subiendo\u2026');
     let archivo;
     try {
-      archivo = await leerArchivoComoBase64(entrada);
+      archivo = await leerArchivoDeFile(this.imArchivo);
     } catch (err) {
       this.ocupado(btn, false);
       caja.innerHTML = this.aviso(err.message, 'r');
